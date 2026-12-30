@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Dobby Drive – thử nghiệm</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2935;--line:#34495a;--accent:#53d6a1;--muted:#a9bac7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f3f7fa;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,textarea{font:inherit}button{border:0;border-radius:12px;padding:12px 15px;background:var(--accent);color:#06251a;font-weight:750}
+button.secondary{background:#334858;color:#fff}button:disabled{opacity:.45}
+.wrap{max-width:980px;margin:auto;padding:16px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:25px;margin:4px 0 6px}.sub{color:var(--muted);font-size:14px;line-height:1.45}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+label{display:block;color:var(--muted);font-size:13px;margin:9px 0 5px}
+textarea,input{width:100%;background:#0d151c;border:1px solid var(--line);border-radius:10px;color:white;padding:10px}
+textarea{min-height:110px;font-size:12px;overflow-wrap:anywhere}
+.hidden{display:none!important}.pill{display:inline-block;padding:5px 9px;border-radius:99px;background:#263d4d;color:#bdebd9;font-size:12px}
+#simCanvas{width:100%;display:block;border-radius:13px;background:#91b6c6;touch-action:none}
+.stat{font-size:12px;color:var(--muted)}.big{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums}
+.wheel{width:132px;height:132px;border:13px solid #aeb9c0;border-radius:50%;margin:auto;position:relative;box-shadow:inset 0 0 0 5px #33414b}
+.wheel:before,.wheel:after{content:"";position:absolute;background:#aeb9c0;left:50%;top:0;transform:translateX(-50%);width:9px;height:100%}
+.wheel:after{width:70%;height:9px;top:50%;left:15%;transform:none}
+.wheelhub{position:absolute;width:34px;height:34px;border-radius:50%;background:#687984;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2}
+.pedal{height:62px;border-radius:12px;background:#334858;color:#fff;touch-action:none;user-select:none}
+.pedal.active{background:#d58b39}
+.small{font-size:12px;color:var(--muted);line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>🚗 Dobby Drive</h1><div class="sub">Bản thử nghiệm lái xe cabin • iPad làm màn hình • iPhone làm vô lăng gyro</div></header>
+
+<section id="home" class="panel">
+ <h2 style="margin:0 0 8px">Chọn vai trò thiết bị</h2>
+ <div class="row">
+  <button onclick="choose('host')">iPad – Màn hình lái</button>
+  <button class="secondary" onclick="choose('wheel')">iPhone – Vô lăng gyro</button>
+ </div>
+ <p class="small">Hai thiết bị cần cùng kết nối một mạng Wi‑Fi. Mở trang này trên cả hai thiết bị. Bản này dùng WebRTC ngang hàng, không cần máy tính hay máy chủ trung gian; ghép nối bằng cách sao chép mã thủ công.</p>
+ <p class="small"><b>Lưu ý:</b> để đọc cảm biến chuyển động, Safari cần mở trang qua HTTPS. Không chạy trực tiếp bằng cách mở tệp HTML từ ứng dụng Tệp.</p>
+</section>
+
+<section id="connect" class="panel hidden">
+ <div class="row"><div><span class="pill" id="roleLabel"></span><h2 style="margin:8px 0">Ghép nối hai thiết bị</h2></div><button class="secondary" onclick="backHome()">Đổi vai trò</button></div>
+ <div id="hostSteps" class="hidden">
+  <p><b>Bước 1 – Trên iPad:</b> tạo mã kết nối rồi gửi mã này sang iPhone.</p>
+  <button onclick="makeOffer()">Tạo mã kết nối trên iPad</button>
+  <label>Mã kết nối iPad (Offer)</label><textarea id="offerOut" readonly placeholder="Nhấn Tạo mã kết nối"></textarea>
+  <button class="secondary" onclick="copyText('offerOut')">Sao chép mã iPad</button>
+  <label><b>Bước 3 – Dán mã trả lời từ iPhone vào đây</b></label><textarea id="answerIn" placeholder="Dán mã Answer từ iPhone"></textarea>
+  <button onclick="acceptAnswer()">Hoàn tất kết nối</button>
+ </div>
+ <div id="wheelSteps" class="hidden">
+  <p><b>Bước 1 – Trên iPhone:</b> dán mã kết nối được sao chép từ iPad.</p>
+  <label>Mã kết nối iPad (Offer)</label><textarea id="offerIn" placeholder="Dán mã Offer từ iPad"></textarea>
+  <button onclick="makeAnswer()">Tạo mã trả lời trên iPhone</button>
+  <label>Mã trả lời iPhone (Answer)</label><textarea id="answerOut" readonly placeholder="Mã trả lời sẽ xuất hiện ở đây"></textarea>
+  <button class="secondary" onclick="copyText('answerOut')">Sao chép mã trả lời</button>
+  <p class="small">Gửi mã trả lời này về iPad. Sau khi iPad báo đã kết nối, quay lại màn hình vô lăng và bật cảm biến.</p>
+ </div>
+ <div class="small" id="connStatus">Chưa kết nối.</div>
+</section>
+
+<section id="hostScreen" class="hidden">
+ <div class="panel">
+  <div class="row"><div><span class="pill">iPad • CABIN VIEW</span><div class="big" id="speed">0 <span style="font-size:13px">km/h</span></div></div><div style="text-align:right"><div class="stat">SỐ</div><div class="big" id="gear">N</div></div></div>
+  <canvas id="simCanvas" width="900" height="520"></canvas>
+  <div class="row" style="margin-top:10px"><div><div class="stat">GÓC LÁI</div><div class="big" id="angle">0°</div></div><div><div class="stat">GA</div><div class="big" id="throttle">0%</div></div><div><div class="stat">PHANH</div><div class="big" id="brake">0%</div></div></div>
+  <p class="small">Mô phỏng minh họa để thử điều khiển, chưa phải phần mềm đào tạo lái xe được chứng nhận. Chạy chậm, quan sát biển báo và tập giữ làn.</p>
+ </div>
+</section>
+
+<section id="wheelScreen" class="hidden">
+ <div class="panel">
+  <span class="pill">iPhone • GYRO STEERING</span>
+  <h2 style="margin:9px 0">Vô lăng điều khiển</h2>
+  <div class="row">
+   <button onclick="enableGyro()">Bật cảm biến gyro</button>
+   <button class="secondary" onclick="calibrate()">Căn giữa vô lăng</button>
+  </div>
+  <div style="padding:20px 0">
+   <div class="wheel" id="wheel"><div class="wheelhub"></div></div>
+   <div style="text-align:center;margin-top:12px"><span class="stat">GÓC LÁI</span><div class="big" id="wheelAngle">0°</div><div class="small" id="gyroState">Chưa bật cảm biến</div></div>
+  </div>
+  <div class="row">
+   <button class="pedal" id="brakeBtn">PHANH<br><span class="small">Nhấn và giữ</span></button>
+   <button class="pedal" id="gasBtn">GA<br><span class="small">Nhấn và giữ</span></button>
+  </div>
+  <p class="small">Giữ iPhone nằm ngang, màn hình hướng về phía bạn như mặt vô lăng. Xoay quanh trục vuông góc với màn hình. Nhấn “Căn giữa” khi điện thoại ở vị trí lái thẳng.</p>
+ </div>
+</section>
+</div>
+<script>
+let role=null,pc=null,dc=null,gyroReady=false,baseAlpha=null,lastAlpha=null,steer=0,gas=0,brake=0,speed=0,lastTick=0;
+const $=id=>document.getElementById(id);
+function choose(r){role=r;$('home').classList.add('hidden');$('connect').classList.remove('hidden');$('roleLabel').textContent=r==='host'?'iPad – Màn hình lái':'iPhone – Vô lăng';$('hostSteps').classList.toggle('hidden',r!=='host');$('wheelSteps').classList.toggle('hidden',r!=='wheel');$('hostScreen').classList.toggle('hidden',r!=='host');$('wheelScreen').classList.toggle('hidden',r!=='wheel');if(r==='host')startSim()}
+function backHome(){if(pc)pc.close();pc=null;dc=null;$('connect').classList.add('hidden');$('hostScreen').classList.add('hidden');$('wheelScreen').classList.add('hidden');$('home').classList.remove('hidden')}
+function newPC(){pc=new RTCPeerConnection({iceServers:[]});pc.onconnectionstatechange=()=>{$('connStatus').textContent='Trạng thái: '+pc.connectionState};pc.ondatachannel=e=>{dc=e.channel;bindChannel()};pc.oniceconnectionstatechange=()=>{$('connStatus').textContent='ICE: '+pc.iceConnectionState};return pc}
+function bindChannel(){dc.onopen=()=>{$('connStatus').textContent='Đã kết nối trực tiếp!';$('gyroState').textContent='Đã kết nối iPad'};dc.onclose=()=>$('connStatus').textContent='Đã ngắt kết nối';dc.onmessage=e=>{try{let d=JSON.parse(e.data);steer=d.steer||0;gas=d.gas||0;brake=d.brake||0;$('angle').textContent=Math.round(steer)+'°';$('throttle').textContent=Math.round(gas*100)+'%';$('brake').textContent=Math.round(brake*100)+'%'}catch(_){}}}
+function waitIce(p){return new Promise(resolve=>{if(p.iceGatheringState==='complete')return resolve();let t=setTimeout(resolve,12000);p.addEventListener('icegatheringstatechange',()=>{if(p.iceGatheringState==='complete'){clearTimeout(t);resolve()}})})}
+async function makeOffer(){try{newPC();dc=pc.createDataChannel('steering');bindChannel();let o=await pc.createOffer();await pc.setLocalDescription(o);$('connStatus').textContent='Đang thu thập thông tin kết nối…';await waitIce(pc);$('offerOut').value=JSON.stringify(pc.localDescription);$('connStatus').textContent='Đã tạo mã. Gửi mã này sang iPhone.'}catch(e){$('connStatus').textContent='Lỗi tạo mã: '+e.message}}
+async function makeAnswer(){try{newPC();let offer=JSON.parse($('offerIn').value);await pc.setRemoteDescription(offer);let a=await pc.createAnswer();await pc.setLocalDescription(a);$('connStatus').textContent='Đang tạo mã trả lời…';await waitIce(pc);$('answerOut').value=JSON.stringify(pc.localDescription);$('connStatus').textContent='Đã tạo mã trả lời. Gửi lại iPad.'}catch(e){$('connStatus').textContent='Lỗi: kiểm tra mã Offer. '+e.message}}
+async function acceptAnswer(){try{if(!pc)throw Error('Hãy tạo mã kết nối trước');await pc.setRemoteDescription(JSON.parse($('answerIn').value));$('connStatus').textContent='Đã nhận mã. Đang kết nối…'}catch(e){$('connStatus').textContent='Lỗi: '+e.message}}
+function copyText(id){$(id).select();document.execCommand('copy');$('connStatus').textContent='Đã sao chép. Hãy chuyển sang thiết bị còn lại.'}
+function send(){if(dc&&dc.readyState==='open')dc.send(JSON.stringify({steer,gas,brake}))}
+async function enableGyro(){try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){let p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw Error('Chưa được cấp quyền cảm biến')}window.addEventListener('deviceorientation',onOrientation,true);gyroReady=true;$('gyroState').textContent='Cảm biến đang hoạt động – căn giữa để bắt đầu'}catch(e){$('gyroState').textContent='Không bật được cảm biến: '+e.message+' Hãy mở bằng Safari qua HTTPS.'}}
+function onOrientation(e){if(e.alpha==null)return;let a=e.alpha;if(lastAlpha==null){lastAlpha=a;return}let d=a-lastAlpha;if(d>180)d-=360;if(d< -180)d+=360;lastAlpha=a;if(baseAlpha==null)baseAlpha=0;steer=Math.max(-180,Math.min(180,steer+d));$('wheelAngle').textContent=Math.round(steer)+'°';$('wheel').style.transform='rotate('+steer+'deg)';send()}
+function calibrate(){steer=0;lastAlpha=null;$('wheelAngle').textContent='0°';$('wheel').style.transform='rotate(0deg)';$('gyroState').textContent='Đã căn giữa';send()}
+function bindPedal(id,type){let el=$(id);const down=e=>{e.preventDefault();if(type==='gas')gas=1;else brake=1;el.classList.add('active');send()};const up=e=>{e.preventDefault();if(type==='gas')gas=0;else brake=0;el.classList.remove('active');send()};el.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,up))}
+bindPedal('gasBtn','gas');bindPedal('brakeBtn','brake');
+let ctx,canvas,roadOffset=0;
+function startSim(){canvas=$('simCanvas');ctx=canvas.getContext('2d');if(!lastTick){lastTick=performance.now();requestAnimationFrame(draw)}}
+function draw(now){let dt=Math.min(.05,(now-lastTick)/1000||0);lastTick=now;speed=Math.max(0,Math.min(120,speed+(gas*24-brake*48-3)*dt));$('speed').innerHTML=Math.round(speed)+' <span style="font-size:13px">km/h</span>';roadOffset=(roadOffset+speed*dt*.7)%1000;let c=ctx,w=canvas.width,h=canvas.height;c.clearRect(0,0,w,h);
+let sky=c.createLinearGradient(0,0,0,h*.55);sky.addColorStop(0,'#7eb4d0');sky.addColorStop(1,'#d8e6df');c.fillStyle=sky;c.fillRect(0,0,w,h*.55);
+c.fillStyle='#547b56';c.beginPath();c.moveTo(0,h*.5);c.lineTo(w*.34,h*.43);c.lineTo(w*.66,h*.43);c.lineTo(w,h*.5);c.lineTo(w,h);c.lineTo(0,h);c.fill();
+let cx=w/2+steer*1.0,top=h*.39,bottom=h*.83,halfTop=45,halfBottom=360;
+c.fillStyle='#4b5055';c.beginPath();c.moveTo(cx-halfTop,top);c.lineTo(cx+halfTop,top);c.lineTo(w/2+halfBottom,bottom);c.lineTo(w/2-halfBottom,bottom);c.fill();
+c.strokeStyle='#f4e8bc';c.lineWidth=8;c.beginPath();c.moveTo(cx-halfTop,top);c.lineTo(w/2-halfBottom,bottom);c.moveTo(cx+halfTop,top);c.lineTo(w/2+halfBottom,bottom);c.stroke();
+c.strokeStyle='#fff';c.lineWidth=5;for(let i=0;i<7;i++){let y=top+((i*90+roadOffset)% (bottom-top));let p=(y-top)/(bottom-top);let x=cx+(w/2-cx)*p;c.beginPath();c.moveTo(x,y);c.lineTo(x,y+Math.max(5,p*35));c.stroke()}
+c.fillStyle='#263b45';c.fillRect(0,h*.77,w,h*.23);c.fillStyle='#101a22';c.fillRect(w*.08,h*.84,w*.84,h*.16);
+c.fillStyle='#17232d';c.beginPath();c.moveTo(w*.1,h*.79);c.quadraticCurveTo(w*.5,h*.65,w*.9,h*.79);c.lineTo(w,h);c.lineTo(0,h);c.fill();
+c.fillStyle='#8398a2';c.fillRect(w*.25,h*.85,w*.5,h*.15);
+c.fillStyle='#d9e5e8';c.fillRect(w*.42,h*.87,w*.16,h*.07);
+c.save();c.translate(w*.5,h*.96);c.rotate(steer*Math.PI/180*.55);c.strokeStyle='#d5dde1';c.lineWidth=18;c.beginPath();c.arc(0,0,75,Math.PI,Math.PI*2);c.stroke();c.restore();
+requestAnimationFrame(draw)}
+</script>
+</body></html>
